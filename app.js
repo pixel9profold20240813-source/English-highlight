@@ -428,10 +428,12 @@ function paraHtml(u, i) {
       out += g ? `<span class="gap" data-ids="${g.id}">${esc(seg)}</span>` : esc(seg);
       continue;
     }
-    const main = cov[0], extra = cov.slice(1), layers = [], sizes = [], pos = [];
+    const fill = cov.filter(x => x.type !== 'clause'), ids = cov.map(x => x.id).join(',');
+    if (!fill.length) { out += `<span class="hl clause" data-ids="${ids}">${esc(seg)}</span>`; continue; }
+    const main = fill[0], extra = fill.slice(1), layers = [], sizes = [], pos = [];
     extra.forEach((x, j) => { layers.push(`linear-gradient(var(--s-${x.type}),var(--s-${x.type}))`); sizes.push('100% 2px'); pos.push(`0 calc(100% - ${j * 3}px)`); });
     layers.push(`linear-gradient(transparent 26%,var(--m-${main.type}) 26%,var(--m-${main.type}) 94%,transparent 94%)`); sizes.push('100% 100%'); pos.push('0 0');
-    out += `<span class="hl ${main.type}" data-ids="${cov.map(x => x.id).join(',')}" style="background-image:${layers.join(',')};background-size:${sizes.join(',')};background-position:${pos.join(',')};background-repeat:no-repeat">${esc(seg)}</span>`;
+    out += `<span class="hl ${main.type}" data-ids="${ids}" style="background-image:${layers.join(',')};background-size:${sizes.join(',')};background-position:${pos.join(',')};background-repeat:no-repeat">${esc(seg)}</span>`;
   }
   return out;
 }
@@ -467,7 +469,7 @@ function layoutLabels() {
     const items = S.u.hls.filter(h => h.para === i && !S.hidden.has(h.type))
       .map(h => ({ h, html: labelHtml(h), s: partsOf(h)[0].s })).filter(x => x.html.trim());
     lab.innerHTML = ''; p.style.lineHeight = '';
-    if (!items.length) return;
+    if (!items.length) { drawBrackets(pw, p, lab, i); return; }
     const W = p.clientWidth, maxW = Math.max(150, W * 0.62);
     const els = items.map(it => {
       const e = document.createElement('span'); e.className = 'lb ' + it.h.type; e.innerHTML = it.html; lab.appendChild(e); it.el = e; return e;
@@ -512,6 +514,30 @@ function layoutLabels() {
       it.el.style.left = Math.round(it.x) + 'px';
       it.el.style.top = Math.round(r.bottom - pr.top + 1 + it.y) + 'px';
     });
+    drawBrackets(pw, p, lab, i);
+  });
+}
+/* 子句括號：同樣畫在 .labs 圖層，不插入原文、不改變字距。
+   「[」放在子句首字前的空格位置，「]」放在句尾（含緊貼的標點）之後。 */
+function drawBrackets(pw, p, lab, i) {
+  if (S.hidden.has('clause')) return;
+  const text = S.u.paras[i];
+  const cls = S.u.hls.filter(h => h.type === 'clause' && h.para === i).sort((a, b) => lenOf(b) - lenOf(a));
+  if (!cls.length) return;
+  const pr = pw.getBoundingClientRect(), so = {}, eo = {};
+  cls.forEach(h => {
+    let s = h.s, e = h.e;
+    while (s > 0 && /[“"'‘(\[]/.test(text[s - 1])) s--;
+    while (e < text.length && /[.,;:!?”"'’)\]]/.test(text[e])) e++;
+    const r1 = charRect(p, s), r2 = charRect(p, e - 1); if (!r1 || !r2) return;
+    const ls = so[s] = (so[s] == null ? 0 : so[s] + 1), le = eo[e] = (eo[e] == null ? 0 : eo[e] + 1);
+    const mk = (cls2, r, x, lv) => {
+      const b = document.createElement('i'); b.className = 'br ' + cls2;
+      b.style.left = Math.round(x * 10) / 10 + 'px'; b.style.top = Math.round((r.top - pr.top - lv * 2.5) * 10) / 10 + 'px';
+      b.style.height = Math.round((r.height + lv * 5) * 10) / 10 + 'px'; lab.appendChild(b);
+    };
+    mk('o', r1, r1.left - pr.left - 4.9, ls);
+    mk('c', r2, r2.right - pr.left + 0.7, le);
   });
 }
 addEventListener('resize', layoutSoon);
